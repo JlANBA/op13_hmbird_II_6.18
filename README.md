@@ -42,8 +42,8 @@ This repository contains **only open-source kernel/driver code**. To actually ru
    - Link against `Module.symvers` from both `sched-walt` and `oplus_bsp_sched_assist` via `KBUILD_EXTRA_SYMBOLS`.
 
 2. **Proprietary OnePlus Userspace BPF Loader & Scene Configs (Excluded for Copyright)**
-   - **`libhmbirdm.so`** (the proprietary ColorOS 17 userspace library containing the compiled HMBird II BPF objects, normally at `/system_ext/lib64/libhmbirdm.so`).
-   - **`sys_hummingbird_scene_config.xml`** (the proprietary scene configuration XML, normally at `/system_ext/etc/sys_hummingbird_scene_config.xml` and `/my_product/etc/extension/sys_hummingbird_scene_config.xml`).
+   - **`libhmbirdm.so`** (the proprietary ColorOS 17 userspace library containing the compiled HMBird II BPF objects).
+   - **`sys_hummingbird_scene_config.xml`** (the proprietary scene configuration XML).
    - **You must extract these from your own OnePlus ColorOS 17 device/firmware** (e.g., OnePlus 15/16 ColorOS 17 firmware) and overlay them via a KernelSU / Magisk module if your stock ROM does not ship a 6.18-compatible `libhmbirdm.so`.
 
 3. **Userspace Trigger & Runtime Governor Tuning (Optional / Recommended)**
