@@ -32,34 +32,27 @@ Enables `CONFIG_DEBUG_INFO_BTF_MODULES`, `CONFIG_MODULE_ALLOW_BTF_MISMATCH`, and
 
 ---
 
-## ⚠️ What Is Missing (Required to Complete a Working Setup)
+## Missing Components (Not Included in This Repository)
 
-This repository contains **only open-source kernel/driver code**. To actually run HMBird II on a device, you **must supply the following missing pieces yourself**:
+This repository provides **open-source kernel/driver components only**. The following items are **not included**:
 
 1. **Base OnePlus 13 Linux 6.18 Kernel & Vendor Source Tree**
-   - This repo is a standalone HMBird II component bundle, not a full kernel tree.
-   - Integrate it into [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) or [JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18), and pass `OP13_KERNEL_ROOT=/path/to/op13_kernel_6.18` when building `vendor_ext/oplus_bsp_sched_ext` so `Kbuild` can locate the WALT, `sched_assist`, and `frame_boost` headers.
-   - Link against `Module.symvers` from both `sched-walt` and `oplus_bsp_sched_assist` via `KBUILD_EXTRA_SYMBOLS`.
-
-2. **Proprietary OnePlus Userspace BPF Loader & Scene Configs (Excluded for Copyright)**
-   - **`libhmbirdm.so`** (the proprietary ColorOS 17 userspace library containing the compiled HMBird II BPF objects).
-   - **`sys_hummingbird_scene_config.xml`** (the proprietary scene configuration XML).
-   - **You must extract these from your own OnePlus ColorOS 17 device/firmware** (e.g., OnePlus 15/16 ColorOS 17 firmware) and overlay them via a KernelSU / Magisk module if your stock ROM does not ship a 6.18-compatible `libhmbirdm.so`.
-
-3. **Userspace Trigger & Runtime Governor Tuning (Optional / Recommended)**
-   - On ColorOS 17, Game Assistant (`IOplusHmbirdService/default`) may not automatically dispatch HMBird II for all games on a ported kernel.
-   - You will need your own userspace trigger / KSU `service.sh` (or native daemon) to:
-     - Monitor `/proc/game_opt/game_pid` (or camera / WeChat scenes),
-     - Invoke `service call IOplusHmbirdService/default 2 i32 1 s16 "<scene_xml>"` to attach, `i32 9` for heartbeat, and `i32 2` (with debounce) to detach,
-     - Tune `/sys/devices/system/cpu/cpufreq/policy0/hmbird/mul_tl` and `policy6/hmbird/mul_tl` after attach (and ensure `resv="0x0"` / `freq_policy="0,0"` in your game XML so prime/big cores are not excluded or stuck at low frequencies).
-
-4. **SELinux Policy Rules (`sepolicy.rule`)**
-   - If you deploy `libhmbirdm.so` or a custom trigger via KernelSU, ensure your module includes the necessary `sepolicy.rule` permissions for `hmbird` / `bpf` / `sched_ext` access.
+   - Full GKI 6.18 source tree, WALT / `sched_assist` / `frame_boost` headers, and their `Module.symvers` build outputs (`OP13_KERNEL_ROOT`).
+2. **Proprietary Userspace BPF Loader & Scene Configurations**
+   - `libhmbirdm.so` (proprietary userspace library containing the compiled HMBird II BPF objects).
+   - `sys_hummingbird_scene_config.xml` (proprietary scene configuration XML).
+3. **Userspace Scene Trigger & Runtime Governor Tuning**
+   - Userspace service/daemon for scene attach/heartbeat/detach (`IOplusHmbirdService/default`) and runtime `hmbird/mul_tl` tuning.
+4. **SELinux Policy Rules**
+   - `sepolicy.rule` permissions required for userspace `hmbird` / `bpf` / `sched_ext` operations.
 
 ---
 
 ## License & Credits
 
 - Kernel driver and patches are released under **GPL-2.0-only**.
-- Author: **Shaosu**
-- Special thanks to **palazik**, **walunt236**, and **nakixii**.
+- Author: **Shaosu** ([JlANBA/op13_kernel_6.18](https://github.com/JlANBA/op13_kernel_6.18))
+- Special thanks and upstream repositories used:
+  - **palazik**: [palazik/op13_kernel_6.18](https://github.com/palazik/op13_kernel_6.18) — OnePlus 13 Linux 6.18 GKI port & build framework
+  - **walunt236**: [walunt236/op13_kernel_6.18](https://github.com/walunt236/op13_kernel_6.18) — OnePlus 13 6.18 performance & compatibility enhancements
+  - **OnePlusOSS**: OnePlus open-source kernel / `oplus_bsp_sched_ext` base driver
