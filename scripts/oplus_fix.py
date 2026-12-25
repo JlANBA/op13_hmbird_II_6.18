@@ -194,6 +194,20 @@ EDITS = [
     ("sys-memstat.c",
      "\tdir_entry = mtrack_procs[MTRACK_ASHMEM];\n\tif (dir_entry)\n\t\tcreate_ashmem_procfs(dir_entry);\n",
      "\t/* op13: no ashmem statistics on 6.18's Rust ashmem (scripts/oplus_fix.py) */\n"),
+    # 6.18's Rust ashmem stores a Rust object in file->private_data, NOT C struct ashmem_area.
+    # Without neutralizing is_ashmem_file() in memstat.h, lowmem-dbg.c (iter_ashmem) and
+    # proc-memstat.c dereference private_data as struct ashmem_area* under low memory and panic.
+    ("memstat.h",
+     "extern inline int is_ashmem_file(struct file *file);\n"
+     "#ifndef CONFIG_ASHMEM\n"
+     "static inline int is_ashmem_file(struct file *file)\n"
+     "{\n"
+     "\treturn false;\n"
+     "}\n"
+     "#endif /* CONFIG_ASHMEM */\n",
+     "/* op13: 6.18 ashmem is Rust; never deref file->private_data as C struct ashmem_area */\n"
+     "#undef is_ashmem_file\n"
+     "#define is_ashmem_file(file) (0)\n"),
     # android_vh_do_futex gained the futex address first (6.12 ACK); the handler does not use it
     ("futex.c",
      "static void android_vh_do_futex_handler(void *unused, int cmd,",
@@ -514,6 +528,67 @@ EDITS = [
     # the file instead, which lands in v2.
     ("oplus_hal_adsp.c", "#include <../voocphy/oplus_adsp_voocphy.h>", '#include "../voocphy/oplus_adsp_voocphy.h"'),
     ("oplus_hal_sm8450.c", "#include <../voocphy/oplus_adsp_voocphy.h>", '#include "../voocphy/oplus_adsp_voocphy.h"'),
+    # charger v2: the ADSP reports the charger type in 6.6's enum power_supply_usb_type numbering, and
+    # 6.18 put PD_SPR_AVS (9) and PD_PPS_SPR_AVS (10) before APPLE_BRICK_ID (9 -> 11). A 100 W
+    # SUPERVOOC brick on a non-OnePlus cable comes as 9: read as PD_SPR_AVS, no case took it, so it
+    # was a 500 mA SDP and SUPERVOOC never started. The reply is renumbered where it arrives, for
+    # every reader of the type after it (the type switches, the VOOC start, the USB supply's usb_type)
+    ("v2/charger_ic/oplus_hal_adsp.c",
+     "#define MODEL_DEBUG_BOARD\t\"Debug_Board\"\nstatic void handle_message(struct battery_chg_dev *bcdev, void *data,\n",
+     "#define MODEL_DEBUG_BOARD\t\"Debug_Board\"\n"
+     "/* op13: the ADSP's charger type (6.6's numbering: 9 was APPLE_BRICK_ID) in 6.18's (scripts/oplus_fix.py) */\n"
+     "#define OP13_FW_USB_TYPE_APPLE_BRICK_ID\t9\n"
+     "static inline u32 op13_fw_usb_type(u32 v)\n"
+     "{\n"
+     "\treturn v == OP13_FW_USB_TYPE_APPLE_BRICK_ID ? POWER_SUPPLY_USB_TYPE_APPLE_BRICK_ID : v;\n"
+     "}\n\n"
+     "static void handle_message(struct battery_chg_dev *bcdev, void *data,\n"),
+    ("v2/charger_ic/oplus_hal_adsp.c",
+     "\tcase BC_USB_STATUS_GET:\n\t\tpst = &bcdev->psy_list[PSY_TYPE_USB];\n"
+     "\t\tif (validate_message(bcdev, resp_msg, len) &&\n\t\t    resp_msg->property_id < pst->prop_count) {\n"
+     "\t\t\tpst->prop[resp_msg->property_id] = resp_msg->value;\n",
+     "\tcase BC_USB_STATUS_GET:\n\t\tpst = &bcdev->psy_list[PSY_TYPE_USB];\n"
+     "\t\tif (validate_message(bcdev, resp_msg, len) &&\n\t\t    resp_msg->property_id < pst->prop_count) {\n"
+     "\t\t\tpst->prop[resp_msg->property_id] = resp_msg->property_id == USB_ADAP_TYPE ?\n"
+     "\t\t\t\top13_fw_usb_type(resp_msg->value) : resp_msg->value;\t/* op13 */\n"),
+    ("v2/charger_ic/oplus_hal_adsp.c",
+     "\tcase OPLUS_OPCODE_GET_REQ:\n\t\tpst = &bcdev->oplus_psy;\n"
+     "\t\tif (validate_message(bcdev, resp_msg, len) &&\n\t\t    resp_msg->property_id < pst->prop_count) {\n"
+     "\t\t\tpst->prop[resp_msg->property_id] = resp_msg->value;\n",
+     "\tcase OPLUS_OPCODE_GET_REQ:\n\t\tpst = &bcdev->oplus_psy;\n"
+     "\t\tif (validate_message(bcdev, resp_msg, len) &&\n\t\t    resp_msg->property_id < pst->prop_count) {\n"
+     "\t\t\tpst->prop[resp_msg->property_id] = resp_msg->property_id == OPLUS_USB_TYPE ?\n"
+     "\t\t\t\top13_fw_usb_type(resp_msg->value) : resp_msg->value;\t/* op13 */\n"),
+    # qcacld-3.0: on Linux >= 6.7, hdd_wiphy_lock(NULL, dev->ieee80211_ptr) (e.g. from
+    # hdd_chan_change_notify_work_handler) ignored dev_ptr and called wiphy_lock(NULL) ->
+    # mutex_lock(NULL) kernel panic. Fall back to dev_ptr->wiphy when wiphy is NULL.
+    ("wlan_hdd_main.h",
+     "#else\n"
+     "static inline void hdd_wiphy_lock(struct wiphy *wiphy, struct wireless_dev *dev_ptr)\n"
+     "{\n"
+     "\twiphy_lock(wiphy);\n"
+     "}\n\n"
+     "static inline void hdd_wiphy_unlock(struct wiphy *wiphy, struct wireless_dev *dev_ptr)\n"
+     "{\n"
+     "\twiphy_unlock(wiphy);\n"
+     "}\n"
+     "#endif",
+     "#else\n"
+     "static inline void hdd_wiphy_lock(struct wiphy *wiphy, struct wireless_dev *dev_ptr)\n"
+     "{\n"
+     "\tif (!wiphy && dev_ptr)\t/* op13: avoid mutex_lock(NULL) on 6.7+ (scripts/oplus_fix.py) */\n"
+     "\t\twiphy = dev_ptr->wiphy;\n"
+     "\tif (wiphy)\n"
+     "\t\twiphy_lock(wiphy);\n"
+     "}\n\n"
+     "static inline void hdd_wiphy_unlock(struct wiphy *wiphy, struct wireless_dev *dev_ptr)\n"
+     "{\n"
+     "\tif (!wiphy && dev_ptr)\n"
+     "\t\twiphy = dev_ptr->wiphy;\n"
+     "\tif (wiphy)\n"
+     "\t\twiphy_unlock(wiphy);\n"
+     "}\n"
+     "#endif"),
     ("oplus_adsp_voocphy.c", "#include <../charger_ic/oplus_hal_sm8450.h>", '#include "../charger_ic/oplus_hal_sm8450.h"'),
     ("oplus_adsp_voocphy.c", "#include <../charger_ic/oplus_hal_adsp.h>", '#include "../charger_ic/oplus_hal_adsp.h"'),
     ("oplus_chglib.c", "#include <../voocphy/oplus_voocphy.h>", '#include "../oplus_voocphy.h"'),
@@ -944,6 +1019,11 @@ EDITS = [
      "\tdev_map_file.f_flags = O_DSYNC | __O_SYNC | O_NOATIME;\n"
      "\tdev_map_file.f_inode = bdev->bd_mapping->host;\n",
      "bdev_file_open_by_dev(dev, BLK_OPEN_READ | BLK_OPEN_WRITE | BLK_OPEN_EXCL, THIS_MODULE, NULL)"),
+    # k618 gsim (from walunt236 ce4522d): gsi_start_channel calls GSI_ASSERT()=BUG() on HW start
+    # timeout; unlock and return -GSI_STATUS_ERROR so ipa_dp.c rolls back cleanly instead of panicking.
+    ("gsi.c",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tGSI_ASSERT();\n",
+     "\t\tgsi_dump_ch_info(chan_hdl);\n\t\tmutex_unlock(&gsi_ctx->mlock);\n\t\treturn -GSI_STATUS_ERROR;\n"),
 ]
 
 

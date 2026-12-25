@@ -7,15 +7,14 @@ Open-source kernel driver, Linux 6.18 GKI patches, WALT / Oplus scheduler compat
 ## What Is Included (Open-Source Only)
 
 ### 1. Kernel Driver — `vendor_ext/oplus_bsp_sched_ext/`
-GPLv2 kernel module (`oplus_bsp_sched_ext.ko`):
-- **`Kbuild` / `main.c`**: Module build rules and initialization entry point.
-- **`hmbird_kfunc.c` / `hmbird_kfunc.h`**: BPF kfuncs exposed to `sched_ext` programs (`hb_bpf_is_ux`, `hb_bpf_cpuperf_set`, etc.), with remote-CPU frequency update support enabled.
-- **`hmbird_op16_compat.c` / `trace_hmbird_op16.h`**: ColorOS 17 / OnePlus 16 compatibility layer providing 16 additional kfuncs, 9 `tp_btf` tracepoints, and the Linux 6.18 `find_user_dsq(sch, dsq_id)` ABI adaptation.
+GPLv2 kernel module (`oplus_bsp_sched_ext.ko`), based on **OnePlus 16 (`SM8975` / `oneplus/sm8975_c_17.0_oneplus_16`) official native Linux 6.18 HMBird II** source:
+- **`Kbuild` / `main.c`**: Module build rules, initialization entry point, and lightweight `scx_entity` PID pool adapter for OnePlus 13's `oplus_task_struct` ABI.
+- **`hmbird_kfunc.c` / `hmbird_kfunc.h`**: Official native Linux 6.18 BPF kfuncs exposed to `sched_ext` programs (`hb_bpf_is_ux`, `hb_bpf_cpuperf_set`, `hb_bpf_lpm_disallow_touch`, `hb_bpf_find_user_dsq`, `hb_bpf_dsq_next_task`, `hb_bpf_set_prefer_cpu`, `hb_bpf_task_sched_prop`, etc.) — no synthetic compatibility shims required.
 - **`hmbird_II/`**:
-  - `hmbird_II.c` / `hmbird_II.h`: Core HMBird II scheduler integration and cluster topology management.
-  - `hmbird_II_freqgov.c` / `hmbird_II_freqgov.h` / `hmbird_II_bpf.h`: `hmbird` cpufreq governor (`mul_tl` target-load scaling, frequency policy) with `HMBIRD_CPUFREQ_MAGIC_BIT` (`1U << 16`) isolating HMBird flags from `SCHED_CPUFREQ_IOWAIT == 1`.
-  - `hmbird_II_sysctl.c`, `hmbird_II_critical_task_monitor.c`, `hmbird_II_shadow_tick.c`: Sysctl controls, critical task anti-starvation monitor, and shadow tick timer.
-- **`hmbird_CameraScene/`**: Camera scene scheduling controls and tracepoints.
+  - `hmbird_II.c` / `hmbird_II.h`: Core native 6.18 HMBird II scheduler integration and cluster topology management.
+  - `hmbird_II_freqgov.c` / `hmbird_II_freqgov.h` / `hmbird_II_bpf.h`: `hmbird` cpufreq governor (`mul_tl` target-load scaling, frequency policy, `topapp_boost`, `uclamp_ctrl`).
+  - `hmbird_II_sysctl.c`, `hmbird_II_shadow_tick.c`: All 28 native 6.18 `/proc/sys/hmbird_II/` controls (`prefer_cpu`, `prefer_cpu2pri`, `prefer_preempt2pri`, `set_uclamp`, `uclamp_keep_freq`, `lpm_disallow_window`, `taskset_affinity`, `topapp_boost`, etc.) and shadow tick timer.
+- **`hmbird_CameraScene/`**: Camera scene scheduling controls, `hmbird_CameraBoost.c`, `wake_boost.c`, and tracepoints.
 - **`hmbird_dfx.c` / `hmbird_minidump.c`**: Diagnostics, DFX counters, and minidump hooks.
 
 ### 2. GKI 6.18 Kernel Patches — `patches/hmbird-ii/`
